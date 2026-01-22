@@ -1,0 +1,23 @@
+[package]
+name = "rpi-host"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "A library to control Raspberry Pi 5 wireless interface for switching between hotspot and client modes"
+license = "MIT"
+repository = "https://github.com/jmcguigs/rpi-host"
+documentation = "https://docs.rs/rpi-host"
+readme = "README.md"
+keywords = ["raspberry-pi", "wifi", "hotspot", "networking", "embedded"]
+categories = ["hardware-support", "network-programming", "embedded"]
+
+[dependencies]
+thiserror = "1.0"
+log = "0.4"
+
+[dev-dependencies]
+env_logger = "0.11"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
