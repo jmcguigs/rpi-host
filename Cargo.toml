@@ -1,6 +1,6 @@
 [package]
 name = "rpi-host"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.70"
 description = "A library to control Raspberry Pi 5 wireless interface for switching between hotspot and client modes"

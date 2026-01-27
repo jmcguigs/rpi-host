@@ -5,6 +5,46 @@ use crate::error::{WifiError, WifiResult};
 use crate::types::{NetworkInfo, SecurityType};
 use log::{debug, trace};
 
+/// Split an nmcli terse-mode line on unescaped colons.
+///
+/// nmcli's terse mode (-t) uses colons as field separators but escapes literal
+/// colons within values as `\:`. This function properly handles the escaping.
+fn split_nmcli_fields(line: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut current = String::new();
+    let mut chars = line.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            // Check next character for escape sequence
+            if let Some(&next) = chars.peek() {
+                if next == ':' || next == '\\' {
+                    // Escaped colon or backslash - consume and add literal
+                    chars.next();
+                    current.push(next);
+                } else {
+                    // Not an escape sequence, keep the backslash
+                    current.push(c);
+                }
+            } else {
+                // Backslash at end of string
+                current.push(c);
+            }
+        } else if c == ':' {
+            // Unescaped colon - field separator
+            fields.push(current);
+            current = String::new();
+        } else {
+            current.push(c);
+        }
+    }
+
+    // Don't forget the last field
+    fields.push(current);
+
+    fields
+}
+
 /// Low-level wrapper around nmcli commands
 pub(crate) struct NmCli {
     /// The wireless interface to operate on
@@ -90,7 +130,7 @@ impl NmCli {
         ])?;
 
         for line in output.lines() {
-            let parts: Vec<&str> = line.split(':').collect();
+            let parts = split_nmcli_fields(line);
             if parts.len() >= 2 && parts[0] == self.interface {
                 let conn = parts[1].trim();
                 if conn.is_empty() || conn == "--" {
@@ -150,7 +190,7 @@ impl NmCli {
                 continue;
             }
 
-            let parts: Vec<&str> = line.split(':').collect();
+            let parts = split_nmcli_fields(line);
             if parts.len() >= 5 {
                 let in_use = parts[0].trim() == "*";
                 let bssid = parts[1].trim();
@@ -333,7 +373,7 @@ impl NmCli {
 
         for line in output.lines() {
             if line.starts_with("IP4.ADDRESS") {
-                let parts: Vec<&str> = line.split(':').collect();
+                let parts = split_nmcli_fields(line);
                 if parts.len() >= 2 {
                     let ip = parts[1].trim();
                     // Remove CIDR notation if present
@@ -396,5 +436,44 @@ mod tests {
         assert!(matches!(SecurityType::from("WPA3"), SecurityType::Wpa3Psk));
         assert!(matches!(SecurityType::from("WPA1 WPA2"), SecurityType::Wpa2Psk));
         assert!(matches!(SecurityType::from("WEP"), SecurityType::Wep));
+    }
+
+    #[test]
+    fn test_split_nmcli_fields_simple() {
+        let fields = split_nmcli_fields("field1:field2:field3");
+        assert_eq!(fields, vec!["field1", "field2", "field3"]);
+    }
+
+    #[test]
+    fn test_split_nmcli_fields_escaped_colon() {
+        // BSSID with escaped colons: AA\:BB\:CC\:DD\:EE\:FF
+        let fields = split_nmcli_fields("*:AA\\:BB\\:CC\\:DD\\:EE\\:FF:MySSID:85:WPA2");
+        assert_eq!(fields, vec!["*", "AA:BB:CC:DD:EE:FF", "MySSID", "85", "WPA2"]);
+    }
+
+    #[test]
+    fn test_split_nmcli_fields_escaped_backslash() {
+        // Test escaped backslash: \\
+        let fields = split_nmcli_fields("field1\\\\:field2");
+        assert_eq!(fields, vec!["field1\\", "field2"]);
+    }
+
+    #[test]
+    fn test_split_nmcli_fields_mixed() {
+        // Mix of escaped colons and regular separators
+        let fields = split_nmcli_fields(":AA\\:BB\\:CC\\:DD\\:EE\\:FF:Network\\:Name:90:WPA2:5180 MHz");
+        assert_eq!(fields, vec!["", "AA:BB:CC:DD:EE:FF", "Network:Name", "90", "WPA2", "5180 MHz"]);
+    }
+
+    #[test]
+    fn test_split_nmcli_fields_empty() {
+        let fields = split_nmcli_fields("");
+        assert_eq!(fields, vec![""]);
+    }
+
+    #[test]
+    fn test_split_nmcli_fields_trailing_backslash() {
+        let fields = split_nmcli_fields("field1\\");
+        assert_eq!(fields, vec!["field1\\"]);
     }
 }
